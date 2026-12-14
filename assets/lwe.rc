@@ -1,0 +1,2 @@
+// Icon id 1: used by Explorer for the .exe and loaded for the tray icon.
+1 ICON "lwe.ico"

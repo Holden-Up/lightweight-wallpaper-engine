@@ -1,0 +1,47 @@
+name = "Analog clock"
+description = "A classic clock face with hour, minute and second hands."
+author = "LWE"
+width = 0.14
+height = 0.25
+
+[[settings]]
+key = "face"
+label = "Face"
+type = "color"
+default = "#0b0c1299"
+
+[[settings]]
+key = "ticks"
+label = "Marks and numbers"
+type = "color"
+default = "#eef0f6"
+
+[[settings]]
+key = "hands"
+label = "Hands"
+type = "color"
+default = "#eef0f6"
+
+[[settings]]
+key = "accent"
+label = "Second hand"
+type = "color"
+default = "#2ee6c8"
+
+[[settings]]
+key = "numbers"
+label = "Show numbers"
+type = "bool"
+default = true
+
+[[settings]]
+key = "minute_marks"
+label = "Show minute marks"
+type = "bool"
+default = true
+
+[[settings]]
+key = "seconds"
+label = "Show second hand"
+type = "bool"
+default = true

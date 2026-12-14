@@ -1,0 +1,39 @@
+name = "Focus timer"
+description = "A countdown ring. Click it to start or pause; click when done to reset."
+author = "LWE"
+width = 0.12
+height = 0.2
+feeds = ["mouse"]
+
+[[settings]]
+key = "minutes"
+label = "Minutes"
+type = "number"
+default = 25
+min = 1
+max = 180
+step = 1
+
+[[settings]]
+key = "ring"
+label = "Ring"
+type = "color"
+default = "#2ee6c8"
+
+[[settings]]
+key = "track"
+label = "Track"
+type = "color"
+default = "#ffffff26"
+
+[[settings]]
+key = "text"
+label = "Text"
+type = "color"
+default = "#eef0f6"
+
+[[settings]]
+key = "card"
+label = "Background"
+type = "color"
+default = "#0b0c1290"

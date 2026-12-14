@@ -1,0 +1,15 @@
+[package]
+name = "lwe-settings"
+version.workspace = true
+edition = "2024"
+description = "Settings window for Lightweight Wallpaper Engine; runs only while open"
+
+[dependencies]
+lwe-common = { path = "../lwe-common" }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
+rfd = "0.18"
+toml = { workspace = true }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_Security", "Win32_System_Com"] }
+
+[build-dependencies]
+embed-resource = "3"
