@@ -343,6 +343,8 @@ tools/package.sh                          # → dist/lwe-setup-<version>.exe
 
 **The installer.** `lwe-setup` embeds the release programs, so it's left out of a plain `cargo build`. The package scripts build the programs first, then the installer. The version comes from `[workspace.package]` in `Cargo.toml`.
 
+**Ship builds from the package scripts, not `cargo build`.** Luau is C++, and a plain MinGW `cargo build` links it against `libstdc++-6.dll`, which Windows doesn't include. Those exes run on a PC that has MinGW or MSYS2 on its PATH, but on other PCs they fail with "libstdc++-6.dll was not found". `tools/package.sh` links libstdc++ statically, and it stops with an error if any exe still needs a MinGW DLL. MSVC builds link the C runtime statically through `.cargo/config.toml`.
+
 **Visual check.** `lightweight-wallpaper.exe --render-test <dir>` draws every widget type, including the example custom widgets, to PNG files.
 
 **The app icon.**

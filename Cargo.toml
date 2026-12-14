@@ -6,7 +6,7 @@ members = ["crates/lwe", "crates/lwe-common", "crates/lwe-settings", "crates/lwe
 default-members = ["crates/lwe", "crates/lwe-common", "crates/lwe-settings"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.0.1"
 
 [workspace.dependencies]
 windows = { version = "0.101" }

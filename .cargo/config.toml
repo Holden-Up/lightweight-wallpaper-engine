@@ -1,5 +1,12 @@
 [build]
 target = "x86_64-pc-windows-gnu"
 
+# Link the C runtime statically so the exes run on a clean Windows PC
+# (MSVC builds would otherwise need vcruntime140.dll). Release builds from
+# Linux also need a static libstdc++ for Luau; tools/package.sh sets that up.
 [target.x86_64-pc-windows-gnu]
 linker = "x86_64-w64-mingw32-gcc"
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
