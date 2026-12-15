@@ -447,13 +447,20 @@ impl From<windows::core::Error> for FrameError {
 }
 
 fn create_d3d(driver: D3D_DRIVER_TYPE) -> Result<ID3D11Device> {
+    // The driver's helper threads speed up games; for a few shapes a second
+    // they only cost memory (about 20 threads and 2 MB with NVIDIA). WARP
+    // draws on the CPU, so it keeps its threads.
+    let mut flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+    if driver == D3D_DRIVER_TYPE_HARDWARE {
+        flags |= D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS;
+    }
     let mut device = None;
     unsafe {
         D3D11CreateDevice(
             None,
             driver,
             HMODULE::default(),
-            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+            flags,
             None,
             D3D11_SDK_VERSION,
             Some(&mut device),

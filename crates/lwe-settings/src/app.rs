@@ -15,6 +15,10 @@ const RETRY_DELAY: Duration = Duration::from_secs(2);
 /// While edits keep coming (dragging a widget or slider), still save this
 /// often so the wallpaper follows along live.
 const LIVE_SAVE_INTERVAL: Duration = Duration::from_millis(100);
+/// Largest texture we use. egui makes its font texture this wide: on a card
+/// that allows 16384 px it took 32 MB. Must fit the largest glyph (1024 px)
+/// and the preview's pictures.
+pub const MAX_TEXTURE_SIDE: usize = 2048;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Selection {
@@ -126,7 +130,7 @@ impl SettingsApp {
     /// Edit the config file at `path`.
     pub fn open(ctx: &egui::Context, path: Option<PathBuf>) -> Self {
         crate::theme::apply(ctx);
-        install_system_fonts(ctx);
+        crate::fonts::install(ctx);
         let (cfg, load_error) = match path.as_deref().map(Config::load) {
             Some(Ok(Some(c))) => (c, None),
             Some(Ok(None)) => (Config::default(), None),
@@ -415,33 +419,6 @@ impl SettingsApp {
     }
 }
 
-/// Use Windows' own UI font (and its symbol fonts as fallbacks for icons like
-/// ✓ ⚙ 🖼), loaded from disk only while this window is open.
-fn install_system_fonts(ctx: &egui::Context) {
-    use egui::epaint::text::{FontData, FontInsert, FontPriority, InsertFontFamily};
-    let fonts_dir = std::path::PathBuf::from(
-        std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into()),
-    )
-    .join("Fonts");
-    for (file, priority) in [
-        ("segoeui.ttf", FontPriority::Highest),
-        ("seguisym.ttf", FontPriority::Lowest),
-        ("seguiemj.ttf", FontPriority::Lowest),
-    ] {
-        if let Ok(bytes) = std::fs::read(fonts_dir.join(file)) {
-            let family = InsertFontFamily {
-                family: egui::FontFamily::Proportional,
-                priority,
-            };
-            ctx.add_font(FontInsert::new(
-                file,
-                FontData::from_owned(bytes),
-                vec![family],
-            ));
-        }
-    }
-}
-
 impl SettingsApp {
     /// Draw the whole window and save what changed.
     pub fn frame(&mut self, ui: &mut egui::Ui) {
@@ -461,6 +438,10 @@ impl SettingsApp {
 }
 
 impl eframe::App for SettingsApp {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        input.max_texture_side = Some(MAX_TEXTURE_SIDE);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.frame(ui);
     }

@@ -337,6 +337,7 @@ A launcher `target` can be:
 | `lightweight-wallpaper.exe --render-test [dir]`                 | Render sample layouts to PNG files in `dir` (default `render-test`) and run layout checks. Exits 1 on failure. |
 | `lwe-settings.exe --tab widgets --monitor 0 --widget 2`          | Open on a given tab (`background`/`widgets`/`profiles`/`performance`/`general`), monitor (`default` or index) and widget. |
 
+| `lwe-settings.exe --warm-up`                                    | Used by the installer: let the graphics driver prepare, without showing a window, then exit.             |
 | `lwe-setup.exe [--silent] [--dir <folder>] [--no-launch]`       | Install. `--silent` asks nothing and reports errors through the exit code.                               |
 | `lwe-setup.exe --uninstall [--silent] [--purge]`                | Uninstall. With `--silent`, `--purge` also deletes the settings and custom widgets.                      |
 
@@ -492,6 +493,12 @@ The built-in widgets (clock, Now Playing, visualizer, PC stats, launcher) are Ru
 - Cache anything expensive, such as text layouts, icons and decoded images.
 
 After a change, run with `LWE_TRACE_DRAWS=1` and check Task Manager. An idle desktop should show about 0% CPU.
+
+**Checking memory.** Look at `lightweight-wallpaper.exe` and `lwe-settings.exe` separately: the Settings window uses much more than the engine, but only while it's open. Things that have cost memory before:
+- egui makes its font texture as wide as the graphics card allows (32 MB on some cards), so `MAX_TEXTURE_SIDE` in `lwe-settings/src/app.rs` limits it.
+- Windows' fonts are mapped (`lwe-settings/src/fonts.rs`), not read into memory.
+- NVIDIA's driver keeps about 50 MB in a program it hasn't seen before, until that program exits. Measure the second run of a new build, not the first. The installer runs `lwe-settings.exe --warm-up` once, which avoids most of it.
+- Direct3D is created without the driver's helper threads (`create_d3d` in `lwe/src/render.rs`).
 
 **Settings window tests** (`lwe-settings/src/ui_test.rs`) draw the real window off-screen and click through it. Set `LWE_UI_SHOTS=<dir>` to save what each view looks like, as raw RGBA pixels.
 

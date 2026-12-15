@@ -497,7 +497,11 @@ pub fn widget_canvas(app: &mut SettingsApp, ui: &mut egui::Ui, max: Vec2) {
     if handles.iter().any(|h| h.hovered() || h.dragged()) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
     }
-    // Keep animated previews (clock seconds, visualizer) moving while shown.
+    // Keep animated previews (clock seconds, visualizer) moving, but don't
+    // animate while the user works in another window.
+    if !ui.input(|i| i.focused) {
+        repaint_ms = repaint_ms.max(1000);
+    }
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(repaint_ms));
 }

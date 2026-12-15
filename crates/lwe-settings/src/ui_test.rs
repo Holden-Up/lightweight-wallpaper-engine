@@ -82,6 +82,7 @@ impl Window {
             time: Some(self.time),
             events,
             focused: true,
+            max_texture_side: Some(crate::app::MAX_TEXTURE_SIDE),
             ..Default::default()
         };
         let app = &mut self.app;

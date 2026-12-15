@@ -17,6 +17,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 /// Sharp enough for a large preview; a 16:9 picture takes about 6 MB.
 const MAX_SIDE: u32 = 1600;
+const _: () = assert!(MAX_SIDE as usize <= crate::app::MAX_TEXTURE_SIDE);
 /// Look for changed files, folders and Windows wallpapers this often.
 const RECHECK: Duration = Duration::from_secs(3);
 /// Pictures kept, so going back and forth between monitors is instant.

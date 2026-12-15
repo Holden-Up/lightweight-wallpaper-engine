@@ -7,6 +7,7 @@
 mod app;
 mod backdrop;
 mod custom;
+mod fonts;
 mod preview;
 mod profiles_tab;
 mod snap;
@@ -43,8 +44,13 @@ fn focus_existing_instance() -> bool {
     }
 }
 
+/// `--warm-up` (run by the installer) only creates the hidden window's graphics
+/// and exits. Graphics drivers compile a program's shaders the first time they
+/// see it, and NVIDIA's keeps some 50 MB for that until the program exits; the
+/// result is cached on disk, so the user's first window needs much less (about 59 instead of 98 MB).
 fn main() -> eframe::Result<()> {
-    if focus_existing_instance() {
+    let warm_up = std::env::args().any(|a| a == "--warm-up");
+    if !warm_up && focus_existing_instance() {
         return Ok(());
     }
     // Shell APIs (installed apps, icons) need COM on this thread.
@@ -64,12 +70,19 @@ fn main() -> eframe::Result<()> {
             .with_title(WINDOW_TITLE)
             .with_inner_size([1240.0, 820.0])
             .with_min_inner_size([820.0, 560.0])
-            .with_icon(icon),
+            .with_icon(icon)
+            .with_visible(!warm_up),
         ..Default::default()
     };
     eframe::run_native(
         WINDOW_TITLE,
         options,
-        Box::new(|cc| Ok(Box::new(app::SettingsApp::new(&cc.egui_ctx)))),
+        Box::new(move |cc| {
+            if warm_up {
+                // The painter has compiled its shaders by now.
+                std::process::exit(0);
+            }
+            Ok(Box::new(app::SettingsApp::new(&cc.egui_ctx)))
+        }),
     )
 }

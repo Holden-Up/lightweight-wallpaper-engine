@@ -101,6 +101,8 @@ pub fn install(opts: &Options, dir: &Path, files: &[Entry]) -> Result<(), String
         eprintln!("shortcuts: {e}"); // not fatal: the app works without them
     }
     register(dir, files).map_err(|e| format!("couldn't register the app with Windows: {e}"))?;
+    // Hidden, and gone in half a second: saves memory in the first real window.
+    launch(&dir.join(SETTINGS_EXE), &["--warm-up"]);
     Ok(())
 }
 
