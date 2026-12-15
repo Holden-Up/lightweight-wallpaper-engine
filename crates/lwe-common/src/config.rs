@@ -241,6 +241,8 @@ pub enum Widget {
     NowPlaying(NowPlayingWidget),
     Visualizer(VisualizerWidget),
     Launcher(LauncherWidget),
+    #[serde(rename = "pc-stats")]
+    PcStats(PcStatsWidget),
     /// A custom Luau widget (see [`crate::script`]).
     Script(ScriptWidget),
 }
@@ -252,6 +254,7 @@ impl Widget {
             Widget::NowPlaying(w) => &w.placement,
             Widget::Visualizer(w) => &w.placement,
             Widget::Launcher(w) => &w.placement,
+            Widget::PcStats(w) => &w.placement,
             Widget::Script(w) => &w.placement,
         }
     }
@@ -261,6 +264,7 @@ impl Widget {
             Widget::NowPlaying(w) => &mut w.placement,
             Widget::Visualizer(w) => &mut w.placement,
             Widget::Launcher(w) => &mut w.placement,
+            Widget::PcStats(w) => &mut w.placement,
             Widget::Script(w) => &mut w.placement,
         }
     }
@@ -271,6 +275,7 @@ impl Widget {
             Widget::NowPlaying(_) => "Now Playing".into(),
             Widget::Visualizer(v) => format!("Visualizer – {}", v.style.label()),
             Widget::Launcher(l) => format!("App launcher ({} apps)", l.items.len()),
+            Widget::PcStats(_) => "PC stats".into(),
             Widget::Script(w) => format!("Custom – {}", w.widget),
         }
     }
@@ -441,6 +446,65 @@ impl Default for LauncherWidget {
             label_color: Color::rgb(0xee, 0xf0, 0xf6),
             card: true,
             card_color: Color { r: 0x0b, g: 0x0c, b: 0x12, a: 0x90 },
+        }
+    }
+}
+
+/// CPU, memory, disk and network use. Each row can be hidden.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct PcStatsWidget {
+    pub placement: Placement,
+    pub show_cpu: bool,
+    pub show_memory: bool,
+    pub show_disk_space: bool,
+    pub show_disk_activity: bool,
+    pub show_network: bool,
+    /// The drive both disk rows are about, e.g. "C:".
+    pub drive: String,
+    /// Seconds between updates, 1–60.
+    pub update_secs: u32,
+    /// Draw a usage bar under CPU, memory and disk space.
+    pub show_bars: bool,
+    pub font: String,
+    pub color: Color,
+    pub accent: Color,
+    pub opacity: f64,
+    pub shadow: bool,
+    /// Draw a translucent card behind the content.
+    pub card: bool,
+    pub card_color: Color,
+}
+
+impl PcStatsWidget {
+    /// The chosen drive's letter, uppercase (C if the setting isn't a drive).
+    pub fn drive_letter(&self) -> char {
+        match self.drive.trim().as_bytes() {
+            [c] | [c, b':'] | [c, b':', b'\\'] if c.is_ascii_alphabetic() => c.to_ascii_uppercase() as char,
+            _ => 'C',
+        }
+    }
+}
+
+impl Default for PcStatsWidget {
+    fn default() -> Self {
+        Self {
+            placement: Placement { anchor: Anchor::TopRight, x: -0.02, y: 0.04, width: 0.2, height: 0.24 },
+            show_cpu: true,
+            show_memory: true,
+            show_disk_space: true,
+            show_disk_activity: true,
+            show_network: true,
+            drive: "C:".into(),
+            update_secs: 2,
+            show_bars: true,
+            font: "Segoe UI Variable Display".into(),
+            color: Color::rgb(0xee, 0xf0, 0xf6),
+            accent: Color::rgb(0x2e, 0xe6, 0xc8),
+            opacity: 1.0,
+            shadow: false,
+            card: true,
+            card_color: Color { r: 0x0b, g: 0x0c, b: 0x12, a: 0xb0 },
         }
     }
 }
@@ -680,7 +744,7 @@ pub fn config_path() -> Option<PathBuf> {
 }
 
 /// TOML errors span several lines (with a source snippet); keep them on one.
-fn one_line(e: impl std::fmt::Display) -> String {
+pub(crate) fn one_line(e: impl std::fmt::Display) -> String {
     e.to_string().lines().map(str::trim).filter(|l| !l.is_empty() && *l != "|").collect::<Vec<_>>().join(" ")
 }
 
@@ -778,6 +842,14 @@ impl Config {
                         l.columns = l.columns.min(32);
                         l.items.retain(|i| !i.target.trim().is_empty());
                     }
+                    Widget::PcStats(s) => {
+                        s.drive = format!("{}:", s.drive_letter());
+                        s.update_secs = s.update_secs.clamp(1, 60);
+                        s.opacity = unit(s.opacity, 1.0);
+                        if s.font.trim().is_empty() {
+                            s.font = PcStatsWidget::default().font;
+                        }
+                    }
                     Widget::Script(_) => {} // settings are checked against the widget's manifest when loaded
                 }
             }
@@ -842,6 +914,7 @@ mod tests {
                         items: vec![LaunchItem { name: "Calc".into(), target: "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App".into() }],
                         ..Default::default()
                     }),
+                    Widget::PcStats(PcStatsWidget { show_network: false, drive: "D:".into(), ..Default::default() }),
                     Widget::Script(ScriptWidget {
                         widget: "analog-clock".into(),
                         settings: [
@@ -925,13 +998,17 @@ mod tests {
             "[[default.widgets]]\nkind = \"visualizer\"\nbars = 1000\nsmoothing = 5.0\nsensitivity = 0.0\n\
              [[default.widgets]]\nkind = \"launcher\"\nitems = [{ name = \"x\", target = \" \" }]\n\
              [[default.widgets]]\nkind = \"now-playing\"\nopacity = -1.0\n\
+             [[default.widgets]]\nkind = \"pc-stats\"\nupdate_secs = 0\ndrive = \"\\\\\\\\server\"\n\
+             [[default.widgets]]\nkind = \"pc-stats\"\ndrive = \"d\"\n\
              [editor]\ngrid_size = 9.0\n",
         )
         .unwrap();
-        let [Widget::Visualizer(v), Widget::Launcher(l), Widget::NowPlaying(n)] = &cfg.default.widgets[..] else { panic!() };
+        let [Widget::Visualizer(v), Widget::Launcher(l), Widget::NowPlaying(n), Widget::PcStats(s), Widget::PcStats(d)] = &cfg.default.widgets[..] else { panic!() };
         assert_eq!((v.bars, v.smoothing, v.sensitivity), (128, 0.95, 0.2));
         assert!(l.items.is_empty(), "blank targets dropped");
         assert_eq!(n.opacity, 0.0);
+        assert_eq!((s.update_secs, s.drive.as_str()), (1, "C:"), "not a drive letter: falls back to C");
+        assert_eq!(d.drive, "D:");
         assert_eq!(cfg.editor.grid_size, 0.25);
     }
 

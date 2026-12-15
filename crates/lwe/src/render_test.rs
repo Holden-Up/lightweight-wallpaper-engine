@@ -43,7 +43,7 @@ pub fn render_test(out_dir: &Path) -> Result<usize> {
         widgets: vec![],
         ..Default::default()
     };
-    use lwe_common::config::{LaunchItem, LauncherWidget, NowPlayingWidget, VisualizerWidget, VizStyle};
+    use lwe_common::config::{LaunchItem, LauncherWidget, NowPlayingWidget, PcStatsWidget, VisualizerWidget, VizStyle};
     let mut apps: Vec<LaunchItem> = lwe_common::shell::installed_apps()
         .into_iter()
         .filter(|a| ["Calculator", "Settings", "Notepad", "Paint", "File Explorer"].contains(&a.name.as_str()))
@@ -85,9 +85,27 @@ pub fn render_test(out_dir: &Path) -> Result<usize> {
         ],
         ..Default::default()
     };
-    let samples = [("default", &default), ("overlay", &overlay), ("gradient", &gradient), ("widgets", &widgets), ("custom", &custom)];
+    let stats_cfg = MonitorConfig {
+        background: Background::Gradient { from: Color::rgb(0x30, 0x40, 0x60), to: Color::rgb(0x08, 0x09, 0x10), angle: 180.0 },
+        widgets: vec![
+            Widget::PcStats(PcStatsWidget::default()),
+            Widget::PcStats(PcStatsWidget {
+                show_cpu: false,
+                show_disk_activity: false,
+                show_bars: false,
+                card: false,
+                shadow: true,
+                drive: "D:".into(), // not in the sample: shows a dash
+                placement: Placement { anchor: Anchor::Left, x: 0.02, y: 0.0, width: 0.35, height: 0.12 },
+                ..Default::default()
+            }),
+        ],
+        ..Default::default()
+    };
+    let samples = [("default", &default), ("overlay", &overlay), ("gradient", &gradient), ("widgets", &widgets), ("custom", &custom), ("pcstats", &stats_cfg)];
     let media = crate::media::MediaState::sample();
-    let live = Live { media: &media, now: std::time::Instant::now(), hover: None };
+    let stats = lwe_common::stats::Stats::sample('C');
+    let live = Live { media: &media, stats: &stats, now: std::time::Instant::now(), hover: None };
     // A plausible music spectrum for drawing the animation layer.
     let frame = AudioFrame {
         bands: (0..crate::audio::BANDS).map(|i| (1.0 - i as f32 / crate::audio::BANDS as f32).powf(1.3) * 0.9).collect(),

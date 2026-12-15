@@ -127,7 +127,7 @@ impl App {
             }
             let Some(content) = s.content.as_ref().filter(|c| c.has_visualizers()) else { continue };
             drew = true;
-            let live = Live { media: &self.media_state, now, hover: self.hover.as_ref().filter(|h| h.0 == si).map(|h| &h.1) };
+            let live = Live { media: &self.media_state, stats: &self.stats, now, hover: self.hover.as_ref().filter(|h| h.0 == si).map(|h| &h.1) };
             match gfx.draw_layer(&s.surface, content, &live, &frame, silent, art) {
                 Ok(m) => moving |= m,
                 Err(FrameError::DeviceLost) => lost = true,
@@ -156,7 +156,7 @@ impl App {
     pub(super) fn draw_rest_layers(&self) {
         let Some(gfx) = self.gfx.as_ref() else { return };
         let rest = crate::audio::AudioFrame::default();
-        let live = Live { media: &self.media_state, now: Instant::now(), hover: None };
+        let live = Live { media: &self.media_state, stats: &self.stats, now: Instant::now(), hover: None };
         for s in &self.surfaces {
             if let Some(c) = s.content.as_ref().filter(|c| c.has_visualizers()) {
                 let _ = gfx.draw_layer(&s.surface, c, &live, &rest, true, None);

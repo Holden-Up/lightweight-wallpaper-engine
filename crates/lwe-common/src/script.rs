@@ -283,7 +283,7 @@ pub fn discover(dirs: &[PathBuf]) -> (Vec<Package>, Vec<String>) {
 
 /// The package `id`, searched like [`discover`].
 pub fn find(dirs: &[PathBuf], id: &str) -> Result<Package, String> {
-    if id.is_empty() || id.contains(['/', '\\']) || id == "." || id == ".." {
+    if id.is_empty() || id.contains(['/', '\\', ':']) || id == "." || id == ".." {
         return Err(format!("invalid widget name {id:?}"));
     }
     for dir in dirs {

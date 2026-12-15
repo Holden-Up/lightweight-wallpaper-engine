@@ -174,6 +174,54 @@ pub fn now_playing_layout(b: RectF, art: bool, source: bool, progress: bool, con
     out
 }
 
+// ------------------------------------------------------------------ pc stats
+
+/// One row of the PC stats widget. Label and value share a line (value at the
+/// right end), or the value is under the label if `stacked`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StatRowLayout {
+    pub label: RectF,
+    pub value: RectF,
+    pub bar: Option<RectF>,
+    pub stacked: bool,
+}
+
+/// One equal row per entry of `bars` (whether that row has a bar). Every
+/// row's text has the same height, limited by the box's width so the longest
+/// label and value fit. Tall, narrow boxes put the value under the label when
+/// that makes the text bigger.
+pub fn pc_stats_layout(b: RectF, bars: &[bool]) -> Vec<StatRowLayout> {
+    if bars.is_empty() {
+        return Vec::new();
+    }
+    let inner = b.inset((b.h.min(b.w) * 0.07).max(2.0));
+    let pitch = inner.h / bars.len() as f32;
+    let (side_by_side, under) = ((pitch * 0.68).min(inner.w / 12.5), (pitch * 0.38).min(inner.w / 8.0));
+    let stacked = under > side_by_side;
+    let text_h = if stacked { under } else { side_by_side };
+    let lines_h = if stacked { text_h * 2.0 } else { text_h };
+    let bar_h = (text_h * 0.16).max(2.0);
+    let gap = text_h * 0.12;
+    bars.iter()
+        .enumerate()
+        .map(|(i, &bar)| {
+            let content = if bar { lines_h + gap + bar_h } else { lines_h };
+            let y = inner.y + i as f32 * pitch + (pitch - content) / 2.0;
+            let label_w = if stacked { inner.w } else { inner.w * 0.48 };
+            StatRowLayout {
+                label: RectF::new(inner.x, y, label_w, text_h),
+                value: if stacked {
+                    RectF::new(inner.x, y + text_h, inner.w, text_h)
+                } else {
+                    RectF::new(inner.x + label_w, y, inner.w - label_w, text_h)
+                },
+                bar: bar.then(|| RectF::new(inner.x, y + lines_h + gap, inner.w, bar_h)),
+                stacked,
+            }
+        })
+        .collect()
+}
+
 // ------------------------------------------------------------------ launcher
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -439,5 +487,26 @@ mod tests {
             let p = image_plan(0, 0, 0, 0, fit);
             assert!(p.src.w >= 1 && p.src.h >= 1 && p.dst.w >= 1 && p.dst.h >= 1, "{fit:?}");
         }
+    }
+
+    #[test]
+    fn pc_stats_rows_stay_inside_and_never_overlap() {
+        for (w, h) in [(400.0, 260.0), (90.0, 600.0), (900.0, 40.0)] {
+            let b = RectF::new(10.0, 20.0, w, h);
+            for n in 1..=5 {
+                let rows = pc_stats_layout(b, &vec![true; n]);
+                assert_eq!(rows.len(), n);
+                let mut y = b.y;
+                for r in rows {
+                    let bar = r.bar.unwrap();
+                    assert!(r.label.y >= y - 0.01 && bar.bottom() <= b.bottom() + 2.0, "{w}x{h} n={n}: {r:?}");
+                    assert_eq!(r.stacked, r.value.x == r.label.x);
+                    assert!(r.stacked || r.label.right() <= r.value.x + 0.01);
+                    assert!(r.value.right() <= b.right() + 0.01);
+                    y = bar.bottom() - 2.0;
+                }
+            }
+        }
+        assert!(pc_stats_layout(RectF::new(0.0, 0.0, 10.0, 10.0), &[]).is_empty());
     }
 }

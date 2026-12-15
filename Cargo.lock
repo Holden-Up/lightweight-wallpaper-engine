@@ -929,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "lightweight-wallpaper"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "embed-resource",
  "lwe-common",
@@ -989,7 +989,7 @@ dependencies = [
 
 [[package]]
 name = "lwe-common"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "mlua",
  "serde",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "lwe-settings"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "eframe",
  "embed-resource",
@@ -1011,7 +1011,7 @@ dependencies = [
 
 [[package]]
 name = "lwe-setup"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "embed-resource",
  "lwe-common",

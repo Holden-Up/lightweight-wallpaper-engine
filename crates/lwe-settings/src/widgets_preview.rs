@@ -6,12 +6,14 @@ use crate::tabs::to_color32;
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Shape, Stroke, Vec2};
 use lwe_common::clock::{self, LineKind};
 use lwe_common::config::{
-    ClockWidget, LauncherWidget, NowPlayingWidget, VisualizerWidget, VizColorMode, VizStyle, Widget,
+    ClockWidget, LauncherWidget, NowPlayingWidget, PcStatsWidget, VisualizerWidget, VizColorMode,
+    VizStyle, Widget,
 };
 use lwe_common::layout::{
-    MediaButton, RectF, bar_rects, launcher_layout, now_playing_layout, pulse_radii, ring_segments,
-    wave_points, wave_thickness,
+    MediaButton, RectF, bar_rects, launcher_layout, now_playing_layout, pc_stats_layout,
+    pulse_radii, ring_segments, wave_points, wave_thickness,
 };
+use lwe_common::stats::{self, Stats};
 
 pub fn to_rectf(r: Rect) -> RectF {
     RectF::new(r.left(), r.top(), r.width(), r.height())
@@ -42,6 +44,7 @@ pub fn paint(app: &mut SettingsApp, p: &egui::Painter, r: Rect, w: &Widget, inde
         Widget::Clock(c) => clock_preview(app, p, r, c),
         Widget::NowPlaying(n) => now_playing_preview(p, r, n),
         Widget::Visualizer(v) => visualizer_preview(p, r, v),
+        Widget::PcStats(s) => pc_stats_preview(p, r, s),
         Widget::Launcher(l) => launcher_preview(app, p, r, l),
     }
 }
@@ -134,6 +137,38 @@ fn now_playing_preview(p: &egui::Painter, r: Rect, n: &NowPlayingWidget) -> u64 
             MediaButton::Next => "⏭",
         };
         fitted_text(p, *b, glyph, fg, Align2::CENTER_CENTER);
+    }
+    1000
+}
+
+fn pc_stats_preview(p: &egui::Painter, r: Rect, s: &PcStatsWidget) -> u64 {
+    let fg = to_color32(s.color).gamma_multiply(s.opacity as f32);
+    let accent = to_color32(s.accent).gamma_multiply(s.opacity as f32);
+    if s.card {
+        let card = to_color32(s.card_color).gamma_multiply(s.opacity as f32);
+        p.rect_filled(r, r.width().min(r.height()) * 0.06, card);
+    }
+    let rows = stats::rows(s, &Stats::sample(s.drive_letter()));
+    let bars: Vec<bool> = rows.iter().map(|r| r.percent.is_some()).collect();
+    for (row, l) in rows.iter().zip(pc_stats_layout(to_rectf(r), &bars)) {
+        // One size for every row, like the engine.
+        let font = FontId::proportional((l.label.h / 1.3).max(2.0));
+        let (left, right) = (l.label.x, l.value.right());
+        let mid = |r: RectF| r.y + r.h / 2.0;
+        let soft = fg.gamma_multiply(0.72);
+        let (lp, vp) = (Pos2::new(left, mid(l.label)), mid(l.value));
+        p.text(lp, Align2::LEFT_CENTER, &row.label, font.clone(), soft);
+        let (value_at, align) = if l.stacked {
+            (Pos2::new(left, vp), Align2::LEFT_CENTER)
+        } else {
+            (Pos2::new(right, vp), Align2::RIGHT_CENTER)
+        };
+        p.text(value_at, align, &row.value, font, fg);
+        if let (Some(bar), Some(percent)) = (l.bar, row.percent) {
+            p.rect_filled(to_rect(bar), bar.h / 2.0, fg.gamma_multiply(0.22));
+            let w = bar.w * percent as f32 / 100.0;
+            p.rect_filled(to_rect(RectF { w, ..bar }), bar.h / 2.0, accent);
+        }
     }
     1000
 }

@@ -16,7 +16,7 @@ impl App {
     }
 
     pub(super) fn hit_at(&self, p: POINT) -> Option<(usize, Hit)> {
-        let live = Live { media: &self.media_state, now: Instant::now(), hover: None };
+        let live = Live { media: &self.media_state, stats: &self.stats, now: Instant::now(), hover: None };
         self.surfaces.iter().enumerate().find_map(|(i, s)| {
             let b = s.desc.bounds;
             if p.x < b.left || p.x >= b.right || p.y < b.top || p.y >= b.bottom {
@@ -69,7 +69,7 @@ impl App {
                     Hit::Script { widget } => {
                         let s = &self.surfaces[surface];
                         let b = s.desc.bounds;
-                        let live = Live { media: &self.media_state, now: Instant::now(), hover: None };
+                        let live = Live { media: &self.media_state, stats: &self.stats, now: Instant::now(), hover: None };
                         let (base, layer) = s
                             .content
                             .as_ref()

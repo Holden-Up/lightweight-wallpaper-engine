@@ -28,6 +28,7 @@ pub enum Selection {
 pub enum Tab {
     Background,
     Widgets,
+    Profiles,
     Performance,
     General,
 }
@@ -40,7 +41,7 @@ pub enum Status {
 }
 
 /// Command-line options, mainly so views can be screenshotted/tested without
-/// clicking: `--tab background|widgets|performance|general`,
+/// clicking: `--tab background|widgets|profiles|performance|general`,
 /// `--monitor <n>|default`, `--widget <n>`.
 struct StartupArgs {
     tab: Tab,
@@ -60,6 +61,7 @@ impl StartupArgs {
         Self {
             tab: match arg("--tab") {
                 Some("widgets") => Tab::Widgets,
+                Some("profiles") => Tab::Profiles,
                 Some("performance") => Tab::Performance,
                 Some("general") => Tab::General,
                 _ => Tab::Background,
@@ -110,13 +112,21 @@ pub struct SettingsApp {
     engine_check: Option<(Instant, bool)>,
     /// Installed custom widgets and their running previews.
     pub custom: crate::custom::Custom,
+    /// Background pictures shown in the preview.
+    pub backdrop: crate::backdrop::Backdrop,
+    pub profiles: crate::profiles_tab::ProfilesUi,
+    drives: Option<Vec<char>>,
 }
 
 impl SettingsApp {
     pub fn new(ctx: &egui::Context) -> Self {
-        ctx.set_visuals(egui::Visuals::dark());
+        Self::open(ctx, config_path())
+    }
+
+    /// Edit the config file at `path`.
+    pub fn open(ctx: &egui::Context, path: Option<PathBuf>) -> Self {
+        crate::theme::apply(ctx);
         install_system_fonts(ctx);
-        let path = config_path();
         let (cfg, load_error) = match path.as_deref().map(Config::load) {
             Some(Ok(Some(c))) => (c, None),
             Some(Ok(None)) => (Config::default(), None),
@@ -158,6 +168,9 @@ impl SettingsApp {
             zone_filter: String::new(),
             engine_check: None,
             custom: Default::default(),
+            backdrop: Default::default(),
+            profiles: Default::default(),
+            drives: None,
         }
     }
 
@@ -230,13 +243,16 @@ impl SettingsApp {
         }
     }
 
-    /// Size of the monitor the preview represents (Default uses the primary).
-    pub fn preview_size(&self) -> (f32, f32) {
-        let m = self
-            .selected_monitor()
+    /// The monitor the preview represents (Default uses the primary).
+    pub fn preview_monitor(&self) -> Option<&MonitorDesc> {
+        self.selected_monitor()
             .or_else(|| self.monitors.iter().find(|m| m.primary))
-            .or(self.monitors.first());
-        m.map(|m| (m.bounds.width() as f32, m.bounds.height() as f32))
+            .or(self.monitors.first())
+    }
+
+    pub fn preview_size(&self) -> (f32, f32) {
+        self.preview_monitor()
+            .map(|m| (m.bounds.width() as f32, m.bounds.height() as f32))
             .unwrap_or((1920.0, 1080.0))
     }
 
@@ -272,6 +288,12 @@ impl SettingsApp {
             })
             .as_ref()
             .map(egui::TextureHandle::id)
+    }
+
+    /// This PC's own drives, for the PC stats widget.
+    pub fn drives(&mut self) -> &[char] {
+        self.drives
+            .get_or_insert_with(lwe_common::stats::local_drives)
     }
 
     pub fn zones(&mut self) -> &[TimeZone] {
@@ -420,8 +442,9 @@ fn install_system_fonts(ctx: &egui::Context) {
     }
 }
 
-impl eframe::App for SettingsApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+impl SettingsApp {
+    /// Draw the whole window and save what changed.
+    pub fn frame(&mut self, ui: &mut egui::Ui) {
         let before = self.cfg.clone();
         crate::tabs::top_bar(self, ui);
         egui::Panel::left("monitors")
@@ -434,6 +457,12 @@ impl eframe::App for SettingsApp {
         }
         let ctx = ui.ctx().clone();
         self.autosave(&ctx);
+    }
+}
+
+impl eframe::App for SettingsApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame(ui);
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {

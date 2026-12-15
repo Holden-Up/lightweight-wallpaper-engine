@@ -6,13 +6,14 @@
 use crate::audio::AudioFrame;
 use crate::media::MediaState;
 use crate::render::{Res, color_f};
-use lwe_common::config::{Color, LauncherWidget, NowPlayingWidget, VisualizerWidget, VizColorMode, VizStyle};
+use lwe_common::config::{Color, LauncherWidget, NowPlayingWidget, PcStatsWidget, VisualizerWidget, VizColorMode, VizStyle};
 use lwe_common::dsp::{bass, resample, smooth};
 use lwe_common::layout::{
-    LauncherCell, MediaButton, NowPlayingLayout, RectF, bar_rects, launcher_layout, now_playing_layout, pulse_radii, ring_segments, wave_points,
+    LauncherCell, MediaButton, NowPlayingLayout, RectF, bar_rects, launcher_layout, now_playing_layout, pulse_radii, pc_stats_layout, ring_segments, wave_points,
     wave_thickness,
 };
 use lwe_common::media::fmt_time;
+use lwe_common::stats::{self, Stats};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -34,6 +35,7 @@ pub enum Hit {
 /// Per-frame inputs that aren't part of the config.
 pub struct Live<'a> {
     pub media: &'a MediaState,
+    pub stats: &'a Stats,
     pub now: Instant,
     pub hover: Option<&'a Hit>,
 }
@@ -198,6 +200,74 @@ impl NowPlayingRes {
                     rt.FillEllipse(&e, &self.hover);
                 }
                 res.draw_text(rt, glyph, &self.icons, *r, if enabled { &self.fg } else { &self.track }, None)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+// ------------------------------------------------------------------ pc stats
+
+pub struct PcStatsRes {
+    pub cfg: PcStatsWidget,
+    rect: RectF,
+    /// All rows' text is the same size.
+    text: IDWriteTextFormat,
+    fg: ID2D1SolidColorBrush,
+    soft: ID2D1SolidColorBrush,
+    accent: ID2D1SolidColorBrush,
+    track: ID2D1SolidColorBrush,
+    card: ID2D1SolidColorBrush,
+    shadow: Option<ID2D1SolidColorBrush>,
+}
+
+impl PcStatsRes {
+    pub fn new(rt: &ID2D1RenderTarget, res: &Res, cfg: &PcStatsWidget, w: f32, h: f32) -> Result<Self> {
+        let rect = cfg.placement.rect_f(w, h);
+        let bars: Vec<bool> = stats::rows(cfg, &Stats::default()).iter().map(|r| r.percent.is_some()).collect();
+        let text_h = pc_stats_layout(rect, &bars).first().map_or(10.0, |r| r.label.h);
+        let brush = |c: Color, k: f64| unsafe { rt.CreateSolidColorBrush(&color_f(c, cfg.opacity * k), None) };
+        Ok(Self {
+            text: res.trimmed_format(&cfg.font, text_h / 1.3, 400)?,
+            fg: brush(cfg.color, 1.0)?,
+            soft: brush(cfg.color, 0.72)?,
+            accent: brush(cfg.accent, 1.0)?,
+            track: brush(cfg.color, 0.22)?,
+            card: brush(cfg.card_color, 1.0)?,
+            shadow: if cfg.shadow { Some(brush(Color { a: 115, ..Color::rgb(0, 0, 0) }, 1.0)?) } else { None },
+            cfg: cfg.clone(),
+            rect,
+        })
+    }
+
+    /// Whether going from `old` to `new` changes anything on screen.
+    pub fn looks_different(&self, old: &Stats, new: &Stats) -> bool {
+        stats::rows(&self.cfg, old) != stats::rows(&self.cfg, new)
+    }
+
+    pub fn draw(&self, rt: &ID2D1RenderTarget, res: &Res, live: &Live) -> Result<()> {
+        let rows = stats::rows(&self.cfg, live.stats);
+        let bars: Vec<bool> = rows.iter().map(|r| r.percent.is_some()).collect();
+        if self.cfg.card {
+            let radius = self.rect.h.min(self.rect.w) * 0.06;
+            unsafe { rt.FillRoundedRectangle(&rounded(self.rect, radius), &self.card) };
+        }
+        for (row, l) in rows.iter().zip(pc_stats_layout(self.rect, &bars)) {
+            let value_align = if l.stacked { DWRITE_TEXT_ALIGNMENT_LEADING } else { DWRITE_TEXT_ALIGNMENT_TRAILING };
+            let texts = [(&row.label, l.label, &self.soft, None), (&row.value, l.value, &self.fg, Some(value_align))];
+            for (text, r, brush, align) in texts {
+                if let Some(shadow) = &self.shadow {
+                    let off = (r.h * 0.06).max(1.0);
+                    res.draw_text(rt, text, &self.text, RectF { x: r.x + off, y: r.y + off, ..r }, shadow, align)?;
+                }
+                res.draw_text(rt, text, &self.text, r, brush, align)?;
+            }
+            if let (Some(bar), Some(percent)) = (l.bar, row.percent) {
+                unsafe { rt.FillRoundedRectangle(&rounded(bar, bar.h / 2.0), &self.track) };
+                if percent > 0 {
+                    let w = (bar.w * percent as f32 / 100.0).max(bar.h);
+                    unsafe { rt.FillRoundedRectangle(&rounded(RectF { w, ..bar }, bar.h / 2.0), &self.accent) };
+                }
             }
         }
         Ok(())

@@ -190,7 +190,7 @@ pub fn uninstall(opts: &Options, files: &[Entry]) -> Result<(), String> {
     let purge = if opts.silent {
         opts.purge
     } else {
-        let q = "Also delete your settings and custom widgets?\n\nChoose No to keep them for a later reinstall.";
+        let q = "Also delete your settings, profiles and custom widgets?\n\nChoose No to keep them for a later reinstall.";
         data.as_ref().is_some_and(|d| d.exists()) && ask(opts, q, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES
     };
 

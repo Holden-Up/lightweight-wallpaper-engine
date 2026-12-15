@@ -5,10 +5,15 @@
 #![windows_subsystem = "windows"]
 
 mod app;
+mod backdrop;
 mod custom;
 mod preview;
+mod profiles_tab;
 mod snap;
 mod tabs;
+mod theme;
+#[cfg(test)]
+mod ui_test;
 mod widget_props;
 mod widgets_preview;
 
@@ -57,7 +62,7 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(WINDOW_TITLE)
-            .with_inner_size([1060.0, 720.0])
+            .with_inner_size([1240.0, 820.0])
             .with_min_inner_size([820.0, 560.0])
             .with_icon(icon),
         ..Default::default()

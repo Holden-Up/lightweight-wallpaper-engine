@@ -3,14 +3,14 @@
 
 use crate::app::SettingsApp;
 use crate::tabs::{ListAction, apply_list_action, color_button, hint};
+use crate::theme;
 use eframe::egui::{self, RichText, Vec2};
 use lwe_common::config::{
-    Anchor, ClockWidget, DateFormat, LaunchItem, LauncherWidget, NowPlayingWidget, Placement,
-    VisualizerWidget, VizColorMode, VizStyle, Widget,
+    Anchor, ClockWidget, DateFormat, LaunchItem, LauncherWidget, NowPlayingWidget, PcStatsWidget,
+    Placement, VisualizerWidget, VizColorMode, VizStyle, Widget,
 };
 
 pub fn placement_grid(ui: &mut egui::Ui, pl: &mut Placement) {
-    ui.label(RichText::new("Position & size").strong());
     egui::Grid::new("placement")
         .num_columns(2)
         .spacing([12.0, 6.0])
@@ -69,19 +69,8 @@ fn font_combo(
     fonts: &[String],
     filter: &mut String,
 ) {
-    egui::ComboBox::from_id_salt(id)
-        .width(240.0)
-        .selected_text(font.clone())
-        .show_ui(ui, |ui| {
-            ui.add(egui::TextEdit::singleline(filter).hint_text("Search…"));
-            let f = filter.to_lowercase();
-            for name in fonts
-                .iter()
-                .filter(|n| f.is_empty() || n.to_lowercase().contains(&f))
-            {
-                ui.selectable_value(font, name.clone(), name);
-            }
-        });
+    let items = fonts.iter().map(|f| (f.as_str(), f.as_str()));
+    theme::search_combo(ui, id, 240.0, font, filter, items);
 }
 
 pub fn widget_properties(app: &mut SettingsApp, ui: &mut egui::Ui, index: usize) {
@@ -118,6 +107,7 @@ pub fn widget_properties(app: &mut SettingsApp, ui: &mut egui::Ui, index: usize)
         .iter()
         .map(|z| (z.key.clone(), z.display.clone()))
         .collect();
+    let drives = app.drives().to_vec();
     let mut font_filter = std::mem::take(&mut app.font_filter);
     let mut zone_filter = std::mem::take(&mut app.zone_filter);
     match &mut app.target_mut().widgets[index] {
@@ -126,6 +116,7 @@ pub fn widget_properties(app: &mut SettingsApp, ui: &mut egui::Ui, index: usize)
         }
         Widget::NowPlaying(n) => now_playing_properties(ui, n, &fonts, &mut font_filter),
         Widget::Visualizer(v) => visualizer_properties(ui, v),
+        Widget::PcStats(s) => pc_stats_properties(ui, s, &fonts, &drives, &mut font_filter),
         Widget::Launcher(_) | Widget::Script(_) => {}
     }
     app.font_filter = font_filter;
@@ -178,30 +169,10 @@ fn clock_properties(
             );
             ui.end_row();
             ui.label("Time zone");
-            let current = if c.time_zone.is_empty() {
-                "Local time".to_string()
-            } else {
-                zones
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(&c.time_zone))
-                    .map(|(_, d)| d.clone())
-                    .unwrap_or_else(|| c.time_zone.clone())
-            };
-            egui::ComboBox::from_id_salt("tz")
-                .width(300.0)
-                .selected_text(current)
-                .show_ui(ui, |ui| {
-                    ui.add(egui::TextEdit::singleline(zone_filter).hint_text("Search…"));
-                    ui.selectable_value(&mut c.time_zone, String::new(), "Local time");
-                    let f = zone_filter.to_lowercase();
-                    for (key, display) in zones.iter().filter(|(k, d)| {
-                        f.is_empty()
-                            || d.to_lowercase().contains(&f)
-                            || k.to_lowercase().contains(&f)
-                    }) {
-                        ui.selectable_value(&mut c.time_zone, key.clone(), display);
-                    }
-                });
+            let local = ("", "Local time");
+            let items =
+                std::iter::once(local).chain(zones.iter().map(|(k, d)| (k.as_str(), d.as_str())));
+            theme::search_combo(ui, "tz", 300.0, &mut c.time_zone, zone_filter, items);
             ui.end_row();
             ui.label("Font");
             font_combo(ui, "font", &mut c.font, fonts, font_filter);
@@ -277,6 +248,75 @@ fn now_playing_properties(
             ui.end_row();
             ui.label("Shadow");
             ui.checkbox(&mut n.shadow, "Text shadow");
+            ui.end_row();
+        });
+}
+
+fn pc_stats_properties(
+    ui: &mut egui::Ui,
+    s: &mut PcStatsWidget,
+    fonts: &[String],
+    drives: &[char],
+    font_filter: &mut String,
+) {
+    ui.label(RichText::new("PC stats").strong());
+    hint(
+        ui,
+        "Read only while the widget is visible. The preview shows sample numbers.",
+    );
+    egui::Grid::new("pc_stats")
+        .num_columns(2)
+        .spacing([12.0, 6.0])
+        .show(ui, |ui| {
+            ui.label("Show");
+            ui.vertical(|ui| {
+                ui.checkbox(&mut s.show_cpu, "CPU");
+                ui.checkbox(&mut s.show_memory, "Memory");
+                ui.checkbox(&mut s.show_disk_space, "Disk space");
+                ui.checkbox(&mut s.show_disk_activity, "Disk activity (read / write)");
+                ui.checkbox(&mut s.show_network, "Network (download / upload)");
+            });
+            ui.end_row();
+            ui.label("Drive");
+            ui.add_enabled_ui(s.show_disk_space || s.show_disk_activity, |ui| {
+                egui::ComboBox::from_id_salt("drive")
+                    .selected_text(&s.drive)
+                    .show_ui(ui, |ui| {
+                        for d in drives {
+                            let d = format!("{d}:");
+                            ui.selectable_value(&mut s.drive, d.clone(), d);
+                        }
+                    });
+            });
+            ui.end_row();
+            ui.label("Update every");
+            ui.add(egui::Slider::new(&mut s.update_secs, 1..=60).suffix(" s"));
+            ui.end_row();
+            ui.label("Bars");
+            ui.checkbox(&mut s.show_bars, "Usage bars");
+            ui.end_row();
+            ui.label("Font");
+            font_combo(ui, "stats_font", &mut s.font, fonts, font_filter);
+            ui.end_row();
+            ui.label("Text / accent");
+            ui.horizontal(|ui| {
+                color_button(ui, &mut s.color);
+                color_button(ui, &mut s.accent);
+            });
+            ui.end_row();
+            ui.label("Card");
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut s.card, "");
+                if s.card {
+                    color_button(ui, &mut s.card_color);
+                }
+            });
+            ui.end_row();
+            ui.label("Opacity");
+            ui.add(egui::Slider::new(&mut s.opacity, 0.0..=1.0).fixed_decimals(2));
+            ui.end_row();
+            ui.label("Shadow");
+            ui.checkbox(&mut s.shadow, "Text shadow");
             ui.end_row();
         });
 }
@@ -412,27 +452,37 @@ fn launcher_properties(app: &mut SettingsApp, ui: &mut egui::Ui, l: &mut Launche
     let ctx = ui.ctx().clone();
     let mut action: Option<(usize, ListAction)> = None;
     let count = l.items.len();
-    for (i, item) in l.items.iter_mut().enumerate() {
-        ui.horizontal(|ui| {
-            if let Some(tex) = app.icon_texture(&ctx, &item.target) {
-                ui.image((tex, Vec2::splat(20.0)));
-            }
-            ui.add(egui::TextEdit::singleline(&mut item.name).desired_width(150.0))
-                .on_hover_text(&item.target);
-            if ui
-                .add_enabled(i > 0, egui::Button::new("▲").small())
-                .clicked()
-            {
-                action = Some((i, ListAction::Up));
-            }
-            if ui
-                .add_enabled(i + 1 < count, egui::Button::new("▼").small())
-                .clicked()
-            {
-                action = Some((i, ListAction::Down));
-            }
-            if ui.small_button("🗑").clicked() {
-                action = Some((i, ListAction::Delete));
+    if count == 0 {
+        hint(ui, "No apps yet.");
+    } else {
+        theme::list(ui, |ui| {
+            for (i, item) in l.items.iter_mut().enumerate() {
+                theme::list_row(ui, i, false, 30.0, |ui| {
+                    if let Some(tex) = app.icon_texture(&ctx, &item.target) {
+                        ui.image((tex, Vec2::splat(20.0)));
+                    }
+                    ui.add(
+                        egui::TextEdit::singleline(&mut item.name)
+                            .background_color(theme::CARD)
+                            .desired_width(150.0),
+                    )
+                    .on_hover_text(&item.target);
+                    if ui
+                        .add_enabled(i > 0, egui::Button::new("▲").small())
+                        .clicked()
+                    {
+                        action = Some((i, ListAction::Up));
+                    }
+                    if ui
+                        .add_enabled(i + 1 < count, egui::Button::new("▼").small())
+                        .clicked()
+                    {
+                        action = Some((i, ListAction::Down));
+                    }
+                    if ui.small_button("🗑").clicked() {
+                        action = Some((i, ListAction::Delete));
+                    }
+                });
             }
         });
     }
@@ -454,31 +504,32 @@ fn launcher_properties(app: &mut SettingsApp, ui: &mut egui::Ui, l: &mut Launche
         let shown: Vec<usize> = (0..all.len())
             .filter(|&i| filter.is_empty() || all[i].name.to_lowercase().contains(&filter))
             .collect();
-        egui::ScrollArea::vertical()
-            .max_height(480.0)
-            .id_salt("apps")
-            .show_rows(ui, 24.0, shown.len(), |ui, rows| {
-                for a in shown[rows].iter().map(|&i| &all[i]) {
-                    ui.horizontal(|ui| {
-                        if let Some(tex) = app.icon_texture(&ctx, &a.target) {
-                            ui.image((tex, Vec2::splat(20.0)));
-                        }
+        theme::list(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(360.0)
+                .id_salt("apps")
+                .show_rows(ui, 28.0, shown.len(), |ui, rows| {
+                    for n in rows {
+                        let a = &all[shown[n]];
                         let added = l.items.iter().any(|i| i.target == a.target);
-                        if ui
-                            .add_enabled(
-                                !added,
-                                egui::Button::new(if added { "✓" } else { "+" }).small(),
-                            )
-                            .clicked()
-                        {
+                        let mut add = false;
+                        let row = theme::list_row(ui, n, false, 28.0, |ui| {
+                            if let Some(tex) = app.icon_texture(&ctx, &a.target) {
+                                ui.image((tex, Vec2::splat(20.0)));
+                            }
+                            let text = if added { "✓" } else { "+" };
+                            let button = egui::Button::new(text).small();
+                            add = ui.add_enabled(!added, button).clicked();
+                            theme::row_text(ui, &a.name);
+                        });
+                        if !added && (add || row.clicked()) {
                             l.items.push(LaunchItem {
                                 name: a.name.clone(),
                                 target: a.target.clone(),
                             });
                         }
-                        ui.label(&a.name);
-                    });
-                }
-            });
+                    }
+                });
+        });
     });
 }

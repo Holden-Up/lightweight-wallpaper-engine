@@ -9,6 +9,7 @@
 use crate::audio::{Audio, Target};
 mod clicks;
 mod media;
+mod stats;
 
 use crate::host::{self, DesktopHost};
 use crate::input::{Input, MouseEvent};
@@ -23,6 +24,7 @@ use crate::tray;
 use lwe_common::config::{Background, Config, config_path};
 use lwe_common::geom::Rect;
 use lwe_common::pause::{GlobalState, monitor_active};
+use lwe_common::stats::{Needs, Sampler, Stats};
 use lwe_common::sys::{self, CONTROLLER_CLASS, MonitorDesc, SETTINGS_EXE};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -69,6 +71,7 @@ const TIMER_HW_RETRY: usize = 4;
 const TIMER_CONFIG: usize = 5;
 const TIMER_RETRY_CONTENT: usize = 6;
 const TIMER_ANIM: usize = 7;
+const TIMER_STATS: usize = 8;
 /// While capturing but silent, check for sound this often (instead of every frame).
 const ANIM_IDLE_POLL_MS: u32 = 250;
 /// Audio older than this means the capture stopped.
@@ -219,6 +222,9 @@ struct App {
     hover: Option<(usize, Hit)>,
     press: Option<(usize, Hit)>,
     pending_launch: Option<crate::launch::Pending>,
+    /// The latest PC numbers, and the reader while a visible widget shows them.
+    stats: Stats,
+    stats_poll: Option<stats::StatsPoll>,
 }
 
 impl App {
@@ -372,6 +378,7 @@ impl App {
         self.ensure_media();
         self.update_art_colors();
         self.update_audio();
+        self.update_stats();
         self.update_listening();
     }
 
@@ -451,6 +458,7 @@ impl App {
         }
         if changed {
             self.update_audio();
+            self.update_stats();
         }
         changed
     }
@@ -461,6 +469,7 @@ impl App {
         if before != self.global {
             log!("state: {:?}", self.global);
             self.update_audio();
+            self.update_stats();
             self.mark_all_due();
             self.redraw(false);
         }
@@ -501,7 +510,7 @@ impl App {
         let mut next_wake: Option<Instant> = None;
 
         for (si, s) in self.surfaces.iter_mut().enumerate() {
-            let live = Live { media: &self.media_state, now, hover: hover.as_ref().filter(|h| h.0 == si).map(|h| &h.1) };
+            let live = Live { media: &self.media_state, stats: &self.stats, now, hover: hover.as_ref().filter(|h| h.0 == si).map(|h| &h.1) };
             let active = monitor_active(&self.global, pause_on_battery, s.occluded);
             let due = s.next_due.is_some_and(|d| d <= now + DUE_SLACK);
             if force || (active && due) {
@@ -599,6 +608,9 @@ unsafe extern "system" fn controller_proc(hwnd: HWND, msg: u32, wparam: WPARAM, 
                     }
                     TIMER_ANIM => {
                         with_app(|a| a.anim_tick());
+                    }
+                    TIMER_STATS => {
+                        with_app(|a| a.stats_tick());
                     }
                     TIMER_RETRY_CONTENT => {
                         let _ = KillTimer(Some(hwnd), TIMER_RETRY_CONTENT);
@@ -914,6 +926,8 @@ pub fn run() -> Result<()> {
                 hover: None,
                 press: None,
                 pending_launch: None,
+                stats: Stats::default(),
+                stats_poll: None,
             })
         });
         with_app(|a| a.rebuild());

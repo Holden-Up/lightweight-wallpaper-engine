@@ -2,9 +2,10 @@
 
 use crate::app::{Selection, SettingsApp};
 use crate::snap::{Box4, DragKind, Guide, SnapInput, snap};
-use crate::tabs::{ACCENT, to_color32};
+use crate::tabs::to_color32;
+use crate::theme::ACCENT;
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
-use lwe_common::config::{Background, Widget};
+use lwe_common::config::Widget;
 use lwe_common::layout::gradient_line;
 
 const HANDLE: f32 = 10.0;
@@ -82,7 +83,13 @@ pub fn monitor_map(app: &mut SettingsApp, ui: &mut egui::Ui) {
 }
 
 /// Fill `rect` with a linear gradient using vertex colours (exact for linear gradients).
-fn paint_gradient(painter: &egui::Painter, rect: Rect, from: Color32, to: Color32, angle_deg: f64) {
+pub fn paint_gradient(
+    painter: &egui::Painter,
+    rect: Rect,
+    from: Color32,
+    to: Color32,
+    angle_deg: f64,
+) {
     // Same gradient line the engine uses; colour each corner by its position along it.
     let ((x0, y0), (x1, y1)) = gradient_line(angle_deg, rect.width() as f64, rect.height() as f64);
     let start = rect.min + Vec2::new(x0 as f32, y0 as f32);
@@ -109,82 +116,29 @@ fn paint_gradient(painter: &egui::Painter, rect: Rect, from: Color32, to: Color3
     painter.add(egui::Shape::mesh(mesh));
 }
 
-fn paint_background(painter: &egui::Painter, rect: Rect, bg: &Background) {
-    let faint = Color32::from_white_alpha(90);
-    match bg {
-        Background::Overlay => {
-            painter.rect_filled(rect, 4.0, Color32::from_rgb(0x2a, 0x30, 0x40));
-            // Hatching: "something else shows through here".
-            let step = 18.0;
-            let mut x = rect.left() - rect.height();
-            while x < rect.right() {
-                let a = Pos2::new(x.max(rect.left()), rect.bottom() - (x.max(rect.left()) - x));
-                let b_x = (x + rect.height()).min(rect.right());
-                let b = Pos2::new(b_x, rect.bottom() - (b_x - x));
-                painter.line_segment([a, b], Stroke::new(1.0, Color32::from_white_alpha(12)));
-                x += step;
-            }
-            painter.text(
-                rect.left_bottom() + Vec2::new(10.0, -10.0),
-                Align2::LEFT_BOTTOM,
-                "Your Windows wallpaper",
-                FontId::proportional(13.0),
-                faint,
-            );
-        }
-        Background::Color { color } => {
-            painter.rect_filled(rect, 4.0, to_color32(*color));
-        }
-        Background::Gradient { from, to, angle } => {
-            paint_gradient(painter, rect, to_color32(*from), to_color32(*to), *angle)
-        }
-        Background::Image { path, fit } => {
-            painter.rect_filled(rect, 4.0, Color32::from_rgb(0x1b, 0x1f, 0x2a));
-            let name = std::path::Path::new(path)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| "no image chosen".into());
-            painter.text(
-                rect.left_bottom() + Vec2::new(10.0, -10.0),
-                Align2::LEFT_BOTTOM,
-                format!("🖼 {name} · {}", fit.label()),
-                FontId::proportional(13.0),
-                faint,
-            );
-        }
-        Background::Slideshow {
-            folder,
-            interval_secs,
-            ..
-        } => {
-            painter.rect_filled(rect, 4.0, Color32::from_rgb(0x1b, 0x1f, 0x2a));
-            let name = if folder.is_empty() {
-                "no folder chosen".to_string()
-            } else {
-                folder.clone()
-            };
-            painter.text(
-                rect.left_bottom() + Vec2::new(10.0, -10.0),
-                Align2::LEFT_BOTTOM,
-                format!(
-                    "🖼 Slideshow: {name} · every {}",
-                    fmt_interval(*interval_secs)
-                ),
-                FontId::proportional(13.0),
-                faint,
-            );
-        }
+/// Hatching: "something we can't see shows through here".
+pub fn stripes(painter: &egui::Painter, rect: Rect) {
+    painter.rect_filled(rect, 0.0, Color32::from_rgb(0x2a, 0x30, 0x40));
+    let step = 18.0;
+    let mut x = rect.left() - rect.height();
+    while x < rect.right() {
+        let a = Pos2::new(x.max(rect.left()), rect.bottom() - (x.max(rect.left()) - x));
+        let b_x = (x + rect.height()).min(rect.right());
+        let b = Pos2::new(b_x, rect.bottom() - (b_x - x));
+        painter.line_segment([a, b], Stroke::new(1.0, Color32::from_white_alpha(12)));
+        x += step;
     }
 }
 
-fn fmt_interval(secs: u32) -> String {
-    if secs < 120 {
-        format!("{secs} s")
-    } else if secs < 7200 {
-        format!("{} min", secs / 60)
-    } else {
-        format!("{} h", secs / 3600)
-    }
+/// The selected monitor's background without widgets (Background tab).
+pub fn background_canvas(app: &mut SettingsApp, ui: &mut egui::Ui, max: Vec2) {
+    let (mw, mh) = app.preview_size();
+    let scale = (max.x / mw).min(max.y / mh);
+    let (resp, painter) = ui.allocate_painter(Vec2::new(mw, mh) * scale, Sense::hover());
+    crate::backdrop::paint(app, &painter, resp.rect);
+    // Notice a changed wallpaper or file while the window is open.
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_secs(3));
 }
 
 /// An in-progress drag in the widget canvas, in monitor pixels. Tracking the
@@ -308,14 +262,13 @@ fn box_of(w: &Widget, mw: f32, mh: f32) -> Box4 {
     [l as f32, t as f32, r as f32, b as f32]
 }
 
-/// Scaled monitor preview; widgets can be selected, dragged, resized, snapped
-/// and nudged with the arrow keys.
-pub fn widget_canvas(app: &mut SettingsApp, ui: &mut egui::Ui) {
+/// Scaled monitor preview, at most `max` big; widgets can be selected,
+/// dragged, resized, snapped and nudged with the arrow keys.
+pub fn widget_canvas(app: &mut SettingsApp, ui: &mut egui::Ui, max: Vec2) {
     let (mw, mh) = app.preview_size();
     let prefs = app.cfg.editor.clone();
     let margin = if prefs.show_rulers { RULER } else { 0.0 };
-    let max_w = ui.available_width().min(760.0) - margin;
-    let scale = (max_w / mw).min(380.0 / mh);
+    let scale = ((max.x - margin) / mw).min((max.y - margin) / mh);
     let (resp, painter) = ui.allocate_painter(
         Vec2::new(mw * scale + margin, mh * scale + margin),
         Sense::click(),
@@ -325,7 +278,7 @@ pub fn widget_canvas(app: &mut SettingsApp, ui: &mut egui::Ui) {
         Vec2::new(mw * scale, mh * scale),
     );
 
-    paint_background(&painter, canvas, app.background());
+    crate::backdrop::paint(app, &painter, canvas);
     if prefs.grid {
         paint_grid(&painter, canvas, prefs.grid_size as f32);
     }
@@ -493,8 +446,11 @@ pub fn widget_canvas(app: &mut SettingsApp, ui: &mut egui::Ui) {
         } else if hovered {
             Stroke::new(1.0, Color32::WHITE)
         } else {
-            Stroke::new(1.0, Color32::from_white_alpha(60))
+            Stroke::new(1.0, Color32::from_white_alpha(130))
         };
+        // A dark edge around the light one, so it shows on any picture.
+        let dark = Stroke::new(1.0, Color32::from_black_alpha(130));
+        painter.rect_stroke(r.expand(stroke.width), 2.0, dark, StrokeKind::Outside);
         painter.rect_stroke(r, 2.0, stroke, StrokeKind::Outside);
         if selected || hovered {
             painter.rect_filled(

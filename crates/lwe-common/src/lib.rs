@@ -10,7 +10,11 @@ pub mod layout;
 pub mod lua;
 pub mod media;
 pub mod pause;
+#[cfg(windows)]
+pub mod picture;
+pub mod profile;
 pub mod script;
+pub mod stats;
 #[cfg(windows)]
 pub mod sys;
 #[cfg(windows)]

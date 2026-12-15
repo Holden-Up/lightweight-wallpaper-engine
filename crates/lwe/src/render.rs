@@ -16,7 +16,7 @@ use lwe_common::layout::{RectF, gradient_line};
 use lwe_common::sys::{self, TimeZone};
 use crate::audio::AudioFrame;
 use crate::script_widget::ScriptRes;
-use crate::widgets::{Hit, IconCache, LauncherRes, Live, NowPlayingRes, VizRes};
+use crate::widgets::{Hit, IconCache, LauncherRes, Live, NowPlayingRes, PcStatsRes, VizRes};
 use lwe_common::script::Feed;
 use std::path::Path;
 use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HMODULE, HWND};
@@ -184,6 +184,7 @@ pub(crate) enum Item {
     Clock(ClockRes),
     NowPlaying(NowPlayingRes),
     Launcher(LauncherRes),
+    PcStats(PcStatsRes),
     Script(ScriptRes),
 }
 
@@ -224,6 +225,7 @@ impl Content {
                 Widget::Clock(c) => items.push(Item::Clock(ClockRes::new(rt, res, c, wf, hf)?)),
                 Widget::NowPlaying(n) => items.push(Item::NowPlaying(NowPlayingRes::new(rt, res, n, i, wf, hf)?)),
                 Widget::Launcher(l) => items.push(Item::Launcher(LauncherRes::new(rt, res, icons, l, i, wf, hf)?)),
+                Widget::PcStats(s) => items.push(Item::PcStats(PcStatsRes::new(rt, res, s, wf, hf)?)),
                 Widget::Visualizer(v) => viz.push(VizRes::new(v, wf, hf)),
                 Widget::Script(sw) => {
                     let script = ScriptRes::new(rt, sw, i, wf, hf)?;
@@ -255,6 +257,7 @@ impl Content {
                 Item::Clock(c) => Some(c.now().ms_until_change(c.cfg.show_seconds)),
                 Item::NowPlaying(n) => n.ms_until_change(live),
                 Item::Launcher(_) => None,
+                Item::PcStats(_) => None, // redrawn when a read finds new numbers
                 Item::Script(s) => s.ms_until_change(live.now),
             })
             .min()
@@ -267,6 +270,10 @@ impl Content {
 
     fn scripts(&self) -> impl Iterator<Item = &ScriptRes> {
         self.items.iter().filter_map(|i| if let Item::Script(s) = i { Some(s) } else { None }).chain(&self.anim_scripts)
+    }
+
+    pub fn pc_stats(&self) -> impl Iterator<Item = &PcStatsRes> {
+        self.items.iter().filter_map(|i| if let Item::PcStats(s) = i { Some(s) } else { None })
     }
 
     /// Something here shows or follows what's playing.
@@ -307,7 +314,7 @@ impl Content {
                 Item::NowPlaying(n) => n.hit(x, y, live),
                 Item::Launcher(l) => l.hit(x, y),
                 Item::Script(s) => s.hit(x, y),
-                Item::Clock(_) => None,
+                Item::Clock(_) | Item::PcStats(_) => None,
             })
         })
     }
@@ -348,6 +355,7 @@ impl Content {
                 Item::Clock(c) => c.draw(rt, res, &c.now())?,
                 Item::NowPlaying(n) => n.draw(rt, res, live)?,
                 Item::Launcher(l) => l.draw(rt, res, live)?,
+                Item::PcStats(s) => s.draw(rt, res, live)?,
                 Item::Script(s) => s.draw(rt, res, live)?,
             }
         }

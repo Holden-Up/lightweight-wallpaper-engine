@@ -1,6 +1,6 @@
 # Lightweight Wallpaper Engine (LWE)
 
-A live desktop wallpaper for Windows with widgets: a clock, a "Now Playing" music card, a music visualizer, an app launcher, and custom widgets you can write yourself. It is built to stay out of your way. When nothing on screen changes, it uses almost no CPU, GPU or memory. It stops drawing completely while a window covers the desktop, while the PC is locked, or while the screen is off.
+A live desktop wallpaper for Windows with widgets: a clock, a "Now Playing" music card, a music visualizer, PC stats, an app launcher, and custom widgets you can write yourself. It is built to stay out of your way. When nothing on screen changes, it uses almost no CPU, GPU or memory. It stops drawing completely while a window covers the desktop, while the PC is locked, or while the screen is off.
 
 - [Part 1 – Getting started](#part-1--getting-started)
 - [Part 2 – Customizing your desktop](#part-2--customizing-your-desktop)
@@ -84,12 +84,14 @@ Pick a **Type**:
 
 For images and slideshows, **Fit** controls how the picture fills the screen: Fill, Fit, Stretch, Center or Tile.
 
+The preview above the options shows the result as it will look on the selected monitor. For a slideshow it shows the first picture in the folder.
+
 To use one background on every screen, go to **General** and tick **Same background on all monitors**. Widgets stay separate per monitor either way.
 
 ### Widgets tab
 
-1. Add a widget with the buttons at the top: **+ Clock**, **+ Now Playing**, **+ Visualizer**, **+ App launcher** or **+ Custom ▾**.
-2. **Move and resize** a widget by dragging it, or its edges, in the preview. The real desktop follows as you drag.
+1. Add a widget with the buttons at the top: **+ Clock**, **+ Now Playing**, **+ Visualizer**, **+ PC stats**, **+ App launcher** or **+ Custom ▾**.
+2. **Move and resize** a widget by dragging it, or its edges, in the preview. The preview shows your real background, including your own Windows wallpaper, so you can place widgets on exactly the part of the picture you want. The real desktop follows as you drag.
 3. Or use **Position & size** under the widget list:
    - **Anchor** is the screen corner, edge or centre the widget sticks to.
    - The X, Y, width and height values are shares of the screen.
@@ -124,6 +126,11 @@ Helpers above the preview:
   - Colours can be a single colour, a gradient, or **match the album art**.
   - It listens to the app shown in Now Playing, or to all sound when there isn't one.
   - It stops completely during silence.
+- **PC stats**:
+  - Shows CPU, memory, disk space, disk activity (read / write) and network (download / upload).
+  - Show or hide each one with the **Show** checkboxes.
+  - Choose the **drive**, how often it updates (every 2 seconds by default), the font and the colours.
+  - It reads nothing while the widget is hidden behind a window or the PC is locked.
 - **App launcher**:
   - A grid of app icons. Clicking an icon opens that app **on that screen**.
   - **Add installed apps** lists everything installed on your PC.
@@ -148,6 +155,28 @@ A custom widget is a folder containing `widget.toml` and `widget.luau`.
 Custom widgets can't read or change your files, use the internet or start programs. They can only draw on the wallpaper.
 
 > **Clicking widgets on the desktop:** the launcher, the Now Playing buttons and clickable custom widgets respond when the desktop is showing, for example after `Win + D`. A desktop icon sitting on top of a widget takes the click instead.
+
+### Profiles tab
+
+A profile keeps your backgrounds, widgets and performance settings under a name, so you can switch between several setups.
+
+- **Save as profile** stores the current setup under the name you type.
+- **Use** switches to a profile. If your current setup isn't saved anywhere, you're asked first.
+- **Update** replaces what a profile holds with the current setup. Profiles don't change by themselves while you edit.
+- **Rename**, **Copy** and **Delete** do what they say. Deleting a profile doesn't change your desktop.
+
+**Moving a setup to another PC, or sharing it:**
+
+1. Click **Export…** next to the profile and save the file.
+2. On the other PC, click **Import a profile…** and choose that file.
+3. Check the list of app shortcuts and tick the ones you trust. Clicking a shortcut on the desktop runs the program shown under its name, so only tick what you recognize.
+4. Click **Add to my profiles**, then **Use**.
+
+Good to know:
+- The file holds settings only. Copy background pictures and custom widgets to the other PC yourself; the import tells you which ones are missing.
+- The file contains the full paths of your pictures and apps, which can include your Windows user name.
+- "Start with Windows" and the rulers/grid options stay as they are on each PC.
+- Layouts made for specific monitors go to the monitors of the new PC, by name first and then in order. Any left over appear under **Not connected** on the left; **Use on…** gives one to a monitor you pick.
 
 ### Performance tab
 
@@ -204,6 +233,7 @@ The engine and the GUI talk **only through `config.toml`**. The GUI writes the f
   - A monitor is paused when windows cover it (union of window rects, driven by WinEvent and shell hooks), when the session is locked, when the display is off, or on battery if configured.
 - **Media.** The WinRT `GlobalSystemMediaTransportControlsSessionManager` runs on its own MTA thread, started lazily the first time a Now Playing widget or visualizer needs it.
 - **Audio.** Per-process WASAPI loopback for the Now Playing app, falling back to system loopback. FFT via `realfft`. The capture thread exists only while a visible visualizer needs it.
+- **PC stats.** `GetSystemTimes`, `GlobalMemoryStatusEx`, `GetDiskFreeSpaceExW`, `IOCTL_DISK_PERFORMANCE` and `GetIfTable2`, read on a timer that exists only while a visible widget shows them. A read that changes nothing on screen draws nothing. No admin rights needed.
 - **Input.** Raw input with `RIDEV_INPUTSINK`, registered only while the desktop is in the foreground. UI Automation detects whether a desktop icon is under the cursor.
 - **Launching.** `ShellExecuteExW` with the target monitor, then the new app's window is moved onto that monitor.
 
@@ -287,6 +317,7 @@ fit = "fill"            # fill | fit | stretch | center | tile
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `now-playing`  | `show_art`, `show_progress`, `show_controls`, `show_source`, `preferred_app` (e.g. `"Spotify"`), `font`, `color`, `accent`, `opacity`, `shadow`, `card`, `card_color`              |
 | `visualizer`   | `style` (`bars`/`wave`/`ring`/`pulse`), `bars` (4–128), `mirror`, `smoothing` (0–0.95), `sensitivity` (0.2–4), `thickness` (0.1–1), `rounded`, `color_mode` (`solid`/`gradient`/`album-art`), `color`, `color2`, `opacity` |
+| `pc-stats`     | `show_cpu`, `show_memory`, `show_disk_space`, `show_disk_activity`, `show_network`, `drive` (e.g. `"C:"`), `update_secs` (1–60), `show_bars`, `font`, `color`, `accent`, `opacity`, `shadow`, `card`, `card_color` |
 | `launcher`     | `items = [{ name = "...", target = "..." }]`, `show_labels`, `columns` (0 = auto), `label_color`, `card`, `card_color`                                                            |
 | `script`       | `widget` (the custom widget's folder name, e.g. `"analog-clock"`) and a `[...settings]` table with values for the settings its `widget.toml` declares                              |
 
@@ -295,6 +326,8 @@ A launcher `target` can be:
 - a `.lnk` shortcut;
 - an installed app as `shell:AppsFolder\<AppUserModelID>`.
 
+**Profiles** are `%APPDATA%\lightweight-wallpaper\profiles\<name>.toml`, in the same format as `config.toml` but without `[editor]` and `start_with_windows`. The engine never reads them: switching copies one into `config.toml`. Importing treats the file as untrusted (`lwe-common/src/profile.rs`): at most 1 MB, network paths and unusual launch targets are removed, and every launcher entry needs the user's approval.
+
 ### Command-line options
 
 | Command                                                         | Effect                                                                                                   |
@@ -302,7 +335,7 @@ A launcher `target` can be:
 | `lightweight-wallpaper.exe`                                     | Start. If an instance is already running, it is replaced.                                               |
 | `lightweight-wallpaper.exe --quit`                              | Ask the running instance to exit.                                                                        |
 | `lightweight-wallpaper.exe --render-test [dir]`                 | Render sample layouts to PNG files in `dir` (default `render-test`) and run layout checks. Exits 1 on failure. |
-| `lwe-settings.exe --tab widgets --monitor 0 --widget 2`          | Open on a given tab (`background`/`widgets`/`performance`/`general`), monitor (`default` or index) and widget. |
+| `lwe-settings.exe --tab widgets --monitor 0 --widget 2`          | Open on a given tab (`background`/`widgets`/`profiles`/`performance`/`general`), monitor (`default` or index) and widget. |
 
 | `lwe-setup.exe [--silent] [--dir <folder>] [--no-launch]`       | Install. `--silent` asks nothing and reports errors through the exit code.                               |
 | `lwe-setup.exe --uninstall [--silent] [--purge]`                | Uninstall. With `--silent`, `--purge` also deletes the settings and custom widgets.                      |
@@ -442,7 +475,7 @@ Helpers: `rgb(r, g, b, a)` makes a colour from values 0–1; `mix(c1, c2, t)` bl
 
 #### Built-in widgets in Rust
 
-The built-in widgets (clock, Now Playing, visualizer, launcher) are Rust, for the lowest cost. Adding one touches each layer once:
+The built-in widgets (clock, Now Playing, visualizer, PC stats, launcher) are Rust, for the lowest cost. Adding one touches each layer once:
 
 1. **Schema:** `crates/lwe-common/src/config.rs`.
    - Add a struct with `#[serde(default)]` and a `placement: Placement` field, and add a `Widget` variant.
@@ -454,11 +487,13 @@ The built-in widgets (clock, Now Playing, visualizer, launcher) are Rust, for th
 
 **Rules that keep LWE lightweight:**
 - Never redraw on a timer you don't need.
-- Never poll; react to events.
+- React to events instead of polling. If Windows offers no event (PC stats), poll slowly and only while the widget is visible.
 - Start background threads lazily, and stop them when no visible widget needs them.
 - Cache anything expensive, such as text layouts, icons and decoded images.
 
 After a change, run with `LWE_TRACE_DRAWS=1` and check Task Manager. An idle desktop should show about 0% CPU.
+
+**Settings window tests** (`lwe-settings/src/ui_test.rs`) draw the real window off-screen and click through it. Set `LWE_UI_SHOTS=<dir>` to save what each view looks like, as raw RGBA pixels.
 
 ### Other code changes
 
@@ -469,6 +504,9 @@ After a change, run with `LWE_TRACE_DRAWS=1` and check Task Manager. An idle des
 | Change music-app or browser detection          | `classify_app` in `lwe-common/src/media.rs`                                              |
 | Tune the visualizer's audio analysis           | `lwe-common/src/dsp.rs` (bands, smoothing, silence threshold), `lwe/src/audio.rs` (capture)  |
 | Change the tray menu                           | `lwe/src/tray.rs` and the `CMD_*` handling in `lwe/src/app.rs`                           |
+| Change what the PC stats widget reads or says  | `lwe-common/src/stats.rs` (reading, wording), `lwe/src/app/stats.rs` (when to read)      |
+| Change profiles or import checks               | `lwe-common/src/profile.rs` (tested), `lwe-settings/src/profiles_tab.rs` (GUI)           |
+| Change the Settings window's look              | `lwe-settings/src/theme.rs`                                                              |
 | Change editor snapping                         | `lwe-settings/src/snap.rs` (unit-tested)                                                 |
 | Extend the Luau API or sandbox                 | `lwe-common/src/lua.rs` (runtime, tested); drawing in `lwe/src/script_widget.rs` (Direct2D) and `lwe-settings/src/custom.rs` (preview) |
 | Change what the installer does                 | `crates/lwe-setup/src/install.rs`                                                         |
@@ -478,4 +516,5 @@ After a change, run with `LWE_TRACE_DRAWS=1` and check Task Manager. An idle des
 - Windows only; tested on Windows 11.
 - The installer isn't code-signed, so Windows SmartScreen warns about it the first time.
 - The engine logs a harmless crash event (`0x87a`) on exit, but **only when it was launched from WSL**. A copy started from Windows exits cleanly.
+- PC stats has no temperatures: Windows doesn't give CPU temperature to programs without admin rights.
 - The default Now Playing card can be too narrow on a portrait monitor to show the progress bar. Make it wider.
